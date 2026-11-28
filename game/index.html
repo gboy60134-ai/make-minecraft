@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flipfall Isles — a voxel sandbox where gravity flips</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #87bfe8;
+    font-family: "Trebuchet MS", Verdana, sans-serif; color: #fff; }
+  #app, #app canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hidden { display: none !important; }
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  #hud-top { position: absolute; top: 12px; left: 14px; font-size: 20px; font-weight: bold;
+    text-shadow: 0 2px 4px rgba(0,0,0,.55); line-height: 1.5; }
+  #hud-top .sub { font-size: 14px; font-weight: normal; opacity: .9; }
+  #hud-gravity { position: absolute; top: 12px; right: 14px; padding: 8px 14px; border-radius: 999px;
+    background: rgba(20,40,70,.72); font-size: 15px; font-weight: bold; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+  #hud-gravity.flipped { background: rgba(120,60,10,.85); }
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px;
+    transform: translate(-50%,-50%); opacity: .9; }
+  #crosshair::before, #crosshair::after { content: ""; position: absolute; background: #fff;
+    box-shadow: 0 0 3px rgba(0,0,0,.9); }
+  #crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
+  #crosshair::after { left: 0; top: 10px; width: 22px; height: 2px; }
+  #toast { position: absolute; left: 50%; top: 18%; transform: translateX(-50%);
+    font-size: 19px; font-weight: bold; text-shadow: 0 2px 4px rgba(0,0,0,.7); text-align: center; }
+  #hotbar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+    display: flex; gap: 6px; pointer-events: auto; }
+  .slot { width: 74px; padding: 6px 4px 5px; border: 2px solid rgba(255,255,255,.45); border-radius: 8px;
+    background: rgba(15,30,55,.62); text-align: center; cursor: pointer; position: relative; }
+  .slot.selected { border-color: #ffd23c; background: rgba(60,45,5,.78); box-shadow: 0 0 10px rgba(255,210,60,.55); }
+  .slot-key { position: absolute; top: 2px; left: 6px; font-size: 11px; opacity: .75; }
+  .slot-name { display: block; font-size: 13px; font-weight: bold; margin-top: 10px; }
+  .slot-count { display: block; font-size: 12px; opacity: .9; }
+  #hint { position: absolute; right: 14px; bottom: 14px; font-size: 12px; opacity: .85;
+    text-shadow: 0 1px 2px rgba(0,0,0,.6); text-align: right; line-height: 1.6; }
+  /* Overlays */
+  .overlay { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(180deg, rgba(10,25,55,.55), rgba(5,12,30,.78)); }
+  .panel { max-width: 620px; margin: 20px; padding: 34px 40px; border-radius: 18px; text-align: center;
+    background: rgba(12,28,58,.82); border: 2px solid rgba(255,210,60,.55);
+    box-shadow: 0 12px 50px rgba(0,0,0,.5); }
+  .panel h1 { margin: 0 0 6px; font-size: 46px; letter-spacing: 2px; color: #ffd23c;
+    text-shadow: 0 3px 0 #7a4d00, 0 6px 18px rgba(0,0,0,.6); }
+  .panel h2 { margin: 0 0 10px; font-size: 32px; color: #ffd23c; }
+  .panel p { font-size: 16px; line-height: 1.55; margin: 10px 0; }
+  .panel .controls { font-size: 14px; background: rgba(255,255,255,.08); border-radius: 10px;
+    padding: 12px 16px; text-align: left; line-height: 1.9; }
+  .panel .controls b { color: #ffd23c; }
+  .bigbtn { margin-top: 18px; padding: 14px 44px; font-size: 20px; font-weight: bold; cursor: pointer;
+    color: #3a2500; background: linear-gradient(180deg, #ffe066, #ffb52e); border: none; border-radius: 999px;
+    box-shadow: 0 5px 0 #a86a08, 0 8px 20px rgba(0,0,0,.45); }
+  .bigbtn:hover { filter: brightness(1.07); }
+  .bigbtn:active { transform: translateY(3px); box-shadow: 0 2px 0 #a86a08; }
+  .stat { font-size: 18px; line-height: 1.8; }
+  .stat b { color: #ffd23c; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="hud" class="hidden">
+  <div id="hud-top">
+    <div id="hud-shards">★ 0 / 8</div>
+    <div id="hud-lives">♥♥♥</div>
+    <div class="sub"><span id="hud-time">0:00</span> · <span id="hud-mined">Mined 0 · Placed 0</span></div>
+  </div>
+  <div id="hud-gravity">▼ GROUND — G to flip up</div>
+  <div id="crosshair"></div>
+  <div id="toast"></div>
+  <div id="hotbar"></div>
+  <div id="hint">WASD move · Mouse look · Space jump<br>Left click mine · Right click place · 1–8 blocks · G flip gravity · R restart</div>
+</div>
+
+<div class="overlay" id="overlay-title">
+  <div class="panel">
+    <h1>FLIPFALL ISLES</h1>
+    <p>A voxel sandbox on two floating islands — and gravity is a choice.
+    Mine, build and explore the sunny ground isle, then press <b>G</b> and fall
+    <b>UP</b> onto the upside-down sky isle, where the golden <b>sunshards</b> grow.
+    Collect all <b>8 sunshards</b> to win. Fall off an edge and you lose a life — you have 3.</p>
+    <div class="controls">
+      <b>WASD</b> move &nbsp;·&nbsp; <b>Mouse</b> look &nbsp;·&nbsp; <b>Space</b> jump<br>
+      <b>Left click</b> mine a block &nbsp;·&nbsp; <b>Right click</b> place the selected block<br>
+      <b>1–8 / wheel</b> pick a block &nbsp;·&nbsp; <b>G</b> flip gravity &nbsp;·&nbsp; <b>R</b> restart
+    </div>
+    <button class="bigbtn" id="btn-start">▶ &nbsp;Start digging</button>
+    <p style="font-size:13px; opacity:.8">Click the game to lock the mouse. Esc releases it.</p>
+  </div>
+</div>
+
+<div class="overlay hidden" id="overlay-won">
+  <div class="panel">
+    <h2>☀ You did it!</h2>
+    <p>All 8 sunshards collected — the sky isle is yours, and the ground isle
+    never looked so good from underneath.</p>
+    <p class="stat">Time <b id="win-time">0:00</b><br>Mined <b id="win-mined">0</b> blocks · Placed <b id="win-placed">0</b> blocks</p>
+    <button class="bigbtn" id="btn-again">↻ &nbsp;Play again</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="overlay-over">
+  <div class="panel">
+    <h2>The void claims you…</h2>
+    <p>Three falls too many. The isles are still floating up there, and the
+    sunshards are still waiting.</p>
+    <p class="stat">Sunshards <b id="over-shards">0 / 8</b></p>
+    <button class="bigbtn" id="btn-retry">↻ &nbsp;Try again</button>
+  </div>
+</div>
+
+<script src="./vendor/three.min.js"></script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
